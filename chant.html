@@ -1,0 +1,27 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MarkOSC · Chant</title><link rel="stylesheet" href="/style.css">
+<style>body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:12px;box-sizing:border-box;text-align:center}h1{margin:4px}#next{color:#ffb83d;font-size:1.5rem;margin:4px}#lyrics{flex:1;overflow:auto;white-space:pre-wrap;font-size:clamp(1.8rem,6vw,4rem);line-height:1.5;font-weight:700}</style></head><body>
+<nav><a href="/">Setlist</a><a href="/mix">Mix</a><a href="/moi">Mon mix</a><b>Chant</b><a href="/edit">Préparer</a></nav>
+<h1 id="title">—</h1><p id="next"></p><div id="lyrics"></div>
+<script>
+const $ = id => document.getElementById(id);
+async function refresh() {
+  try {
+    const d = await (await fetch("/api/state", {signal: AbortSignal.timeout(2000)})).json();
+    const song = d.songs.find(s => s.start <= d.time + 0.05 && d.time + 0.05 < s.end) || d.songs[0];
+    if (song) {
+      const mark = song.sections.find(c => c.start > d.time + 0.05);
+      const bars = Math.max(0, Math.ceil(((mark ? mark.start : song.end) - d.time) / d.bar));
+      $("title").textContent = song.name;
+      $("next").textContent = `${mark ? mark.name : "Fin"} dans ${bars} mesure${bars > 1 ? "s" : ""}`;
+      const box = $("lyrics");
+      if (box.textContent !== song.lyrics) box.textContent = song.lyrics;
+      // Défilement proportionnel à l'avancement du morceau
+      const done = Math.min(1, Math.max(0, (d.time - song.start) / (song.end - song.start)));
+      if (d.playing) box.scrollTop = done * (box.scrollHeight - box.clientHeight);
+    }
+    if (!d.connected) $("next").textContent = "Ableton ne répond pas";
+  } catch { $("next").textContent = "Serveur injoignable"; }
+  setTimeout(refresh, 250);
+}
+refresh();
+</script></body></html>

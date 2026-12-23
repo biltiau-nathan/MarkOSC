@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarkOSC · Préparer</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0 auto;max-width:760px;padding:16px;background:#101218;color:#f4f6fa;font-family:system-ui,sans-serif}
+nav{display:flex;gap:8px}nav>*{flex:1;text-align:center;padding:10px;border:1px solid #2c3242;border-radius:10px;color:inherit;text-decoration:none}nav b{background:#1a1e28}
+button,select,textarea{font:inherit;color:inherit;background:#1a1e28;border:1px solid #2c3242;border-radius:8px;padding:10px}
+section{border:1px solid #2c3242;border-radius:10px;padding:12px;margin:10px 0}
+.head{display:flex;gap:8px;align-items:center}.head b{flex:1}
+textarea{width:100%;box-sizing:border-box;margin-top:8px;font-family:ui-monospace,monospace}
+</style>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav><a href="/">Setlist</a><a href="/mix">Mix</a><a href="/moi">Mon mix</a><a href="/chant">Chant</a><b>Préparer</b></nav>
+<p><select id="lists" aria-label="Setlist"></select> <button id="new">Nouvelle setlist</button> <button id="save">Enregistrer</button> <span id="status"></span></p>
+<div id="songs"></div>
+<script>
+const $ = id => document.getElementById(id);
+let songs = [], name = "", dirty = false;
+const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+const changed = () => { dirty = true; $("status").textContent = "Non enregistré"; };
+
+async function load() {
+  const d = await (await fetch("/api/setlists")).json();
+  songs = d.songs; name = d.active; dirty = false;
+  const names = [...new Set([name, ...Object.keys(d.lists)])];
+  $("lists").replaceChildren(...names.map(n => el("option", {textContent: n, selected: n === name})));
+  draw();
+}
+function move(i, step) {
+  const j = i + step;
+  if (j < 0 || j >= songs.length) return;
+  [songs[i], songs[j]] = [songs[j], songs[i]];
+  changed(); draw();
+}
+function draw() {
+  $("songs").replaceChildren(...songs.map((s, i) => {
+    const box = el("section"), head = el("div", {className: "head"});
+    const stop = el("input", {type: "checkbox", checked: s.stop, onchange: () => { s.stop = stop.checked; changed(); }});
+    const label = el("label");
+    label.append(stop, " Stop à la fin");
+    head.append(el("b", {textContent: `${i + 1}. ${s.name}`}), label,
+      el("button", {textContent: "↑", onclick: () => move(i, -1)}),
+      el("button", {textContent: "↓", onclick: () => move(i, 1)}));
+    const text = el("textarea", {rows: 3, value: s.lyrics, placeholder: "Paroles ou accords"});
+    text.oninput = () => { s.lyrics = text.value; changed(); };
+    box.append(head, text);
+    return box;
+  }));
+  if (!songs.length) $("songs").textContent = "Aucun morceau reçu : ouvre Live, puis recharge la page.";
+}
+async function post(data) {
+  const res = await fetch("/api/setlists", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  $("status").textContent = res.ok ? "Enregistré ✓" : "Échec de l’enregistrement";
+  return res.ok;
+}
+async function save(newName = name) {
+  if (!songs.length) return;
+  const ok = await post({name: newName, order: songs.map(s => s.name),
+    songs: Object.fromEntries(songs.map(s => [s.name, {stop: s.stop, lyrics: s.lyrics}]))});
+  if (ok) await load();
+}
+$("save").onclick = () => save();
+$("new").onclick = () => {
+  const n = el("input", {placeholder: "Nom", size: 12});
+  $("new").after(n); n.focus();
+  n.onkeydown = async e => { if (e.key === "Enter" && n.value.trim()) { await save(n.value.trim()); n.remove(); } };
+};
+$("lists").onchange = async e => {
+  if (dirty) await save();
+  await post({name: e.target.value});
+  await load();
+};
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+load();
+</script>
+</body>
+</html>

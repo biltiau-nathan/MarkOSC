@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MarkOSC</title>
+<style>
+:root{--bg:#101218;--panel:#1a1e28;--line:#2c3242;--text:#f4f6fa;--muted:#98a1b6;--play:#38d479;--wait:#ffb83d;--bad:#ff6b6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;padding:0 16px calc(130px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto}
+header{position:sticky;top:0;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 0 14px;border-bottom:1px solid var(--line);z-index:1}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums}
+#status.ok{color:var(--play)}#status.ko{color:var(--bad)}
+nav{display:flex;gap:8px;margin-bottom:10px}nav>*{flex:1;text-align:center;padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--text);text-decoration:none}nav b{background:var(--panel)}
+#lock{width:100%;padding:8px;margin-bottom:8px}#loop,#learn{padding:8px 14px}#loop.on{background:var(--wait);color:#1c1200}#upnext{align-self:center}#lyrics{white-space:pre-wrap;font:1.35rem/1.6 ui-monospace,monospace;max-height:40vh;overflow:auto}#lyrics:empty{display:none}
+h1{font-size:clamp(2rem,8vw,3.6rem);line-height:1.05;margin:10px 0 2px;overflow-wrap:anywhere}
+.sub{display:flex;justify-content:space-between;gap:12px;font-size:1.15rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#remaining{font-size:1.8rem;color:var(--text);font-weight:700}
+.bar{height:10px;background:var(--panel);border-radius:5px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--play)}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;touch-action:manipulation}
+button:active{background:var(--line)}
+button:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+ol{list-style:none;margin:14px 0;padding:0}
+li{margin-bottom:8px}
+.song{display:flex;justify-content:space-between;gap:12px;width:100%;padding:18px 16px;text-align:left;font-size:1.25rem;font-weight:600;border-left-width:6px}
+.song span:last-child{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.sections{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 4px 16px}
+.sections button{padding:10px 14px}
+.current{border-color:var(--play)}
+.queued{border-color:var(--wait);background:#3a2e18}
+.empty{color:var(--muted);text-align:center;padding:40px 10px;line-height:1.6}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+footer div{max-width:760px;margin:auto;display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px}
+footer button{padding:16px 6px;font-weight:600}
+#toggle{background:var(--play);color:#07150d;border-color:var(--play)}
+label{grid-column:1/-1;color:var(--muted);font-size:.9rem;display:flex;gap:8px;justify-content:center;align-items:center}
+</style>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <nav><b>Setlist</b><a href="/mix">Mix</a><a href="/moi">Mon mix</a><a href="/chant">Chant</a><a href="/edit">Préparer</a></nav>
+    <button id="lock"></button>
+<script>
+let locked = false;
+try { locked = localStorage.getItem("locked") === "1"; } catch {}
+const lockButton = document.getElementById("lock");
+function showLock() { lockButton.textContent = locked ? "🔒 Verrouillé (toucher pour ouvrir)" : "🔓 Verrouiller"; }
+lockButton.onclick = () => { locked = !locked; showLock(); try { localStorage.setItem("locked", locked ? "1" : "0"); } catch {} };
+showLock();
+</script>
+
+    <div class="meta"><span id="status">Connexion…</span><span id="tempo"></span></div>
+    <h1 id="title">MarkOSC</h1>
+    <div class="sub"><span id="section"></span><span id="remaining"></span></div>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="sub"><span id="upnext"></span><button id="loop">🔁 Boucler</button></div>
+  </header>
+  <p id="total"></p>
+  <pre id="lyrics"></pre>
+  <p><label><input type="checkbox" id="countin"> Décompte au lancement</label> <label><input type="checkbox" id="beeps"> Bips sur cet appareil</label></p>
+  <ol id="list"></ol>
+  <button id="learn">🎛 Configurer le pédalier</button>
+</main>
+<footer><div>
+  <button data-action="prev">⏮ Préc.</button>
+  <button data-action="toggle_play" id="toggle">▶ Lecture</button>
+  <button data-action="next">Suiv. ⏭</button>
+  <label><input type="checkbox" id="quantized"> Pendant la lecture, sauter en rythme (quantification de Live)</label>
+</div></footer>
+<script>
+const $ = id => document.getElementById(id);
+let signature = null, buttons = new Map(), optimistic = null;
+
+const quantized = $("quantized");
+try { quantized.checked = localStorage.getItem("quantized") === "1"; } catch {}
+quantized.onchange = () => { try { localStorage.setItem("quantized", quantized.checked ? "1" : "0"); } catch {} };
+
+// Chaque clic part immédiatement : le dernier gagne
+let audio, counted = null;
+$("beeps").onchange = () => { audio ||= new AudioContext(); audio.resume(); };
+function countdown(d) {
+  if (!d.count) return;
+  const {id, elapsed, beat} = d.count, n = Math.floor(elapsed / beat) - d.bar;
+  $("section").textContent = n < 0 ? "Prêt…" : `Décompte : ${Math.min(n + 1, d.bar)}`;
+  if (id === counted || !$("beeps").checked) return;
+  counted = id;
+  for (let i = 0; i < d.bar; i++) {
+    const when = (d.bar + i) * beat - elapsed;
+    if (when < 0) continue;
+    const osc = audio.createOscillator();
+    osc.frequency.value = i ? 880 : 1320;
+    osc.connect(audio.destination);
+    osc.start(audio.currentTime + when);
+    osc.stop(audio.currentTime + when + 0.07);
+  }
+}
+
+async function command(path) {
+  if (locked) return;
+  try {
+    const res = await fetch(`/api/${path}${path.includes("?") ? "&" : "?"}quantized=${quantized.checked ? 1 : 0}`, {method: "POST"});
+    if (!res.ok) throw new Error(res.status);
+  } catch { showStatus(false, "Commande non reçue, réessaie"); }
+}
+
+document.querySelectorAll("[data-action]").forEach(b =>
+  b.onclick = () => command("transport/" + b.dataset.action));
+
+// Pédalier Bluetooth = clavier : on associe une touche à chaque action
+let keys = {" ": "toggle_play", ArrowLeft: "prev", ArrowRight: "next", PageUp: "prev", PageDown: "next"};
+try { keys = JSON.parse(localStorage.getItem("keys")) || keys; } catch {}
+const steps = [["prev", "précédent"], ["next", "suivant"], ["toggle_play", "lecture / pause"]];
+let learning = null, learned = {};
+function ask() { $("learn").textContent = `Appuie sur la pédale « ${steps[learning][1]} » (Échap pour annuler)`; }
+function endLearning() { learning = null; $("learn").textContent = "🎛 Configurer le pédalier"; }
+$("learn").onclick = e => { e.target.blur(); learning = 0; learned = {}; ask(); };
+addEventListener("keydown", e => {
+  if (learning !== null) {
+    e.preventDefault();
+    if (e.key === "Escape") return endLearning();
+    if (e.repeat || learned[e.key]) return;
+    learned[e.key] = steps[learning++][0];
+    if (learning < steps.length) return ask();
+    keys = learned;
+    try { localStorage.setItem("keys", JSON.stringify(keys)); } catch {}
+    return endLearning();
+  }
+  const action = keys[e.key];
+  if (!action) return;
+  e.preventDefault();
+  if (!e.repeat) command("transport/" + action);
+});
+
+function makeButton(cue, label) {
+  const b = document.createElement("button");
+  const name = document.createElement("span");
+  name.textContent = label;           // textContent : un nom de repère n'est jamais du HTML
+  b.append(name);
+  b.onclick = () => {
+    if (locked) return;
+    b.classList.add("queued");          // retour visuel instantané
+    optimistic = {id: cue.id, until: Date.now() + 400};
+    command("jump/" + cue.id + ($("countin").checked ? "?count=1" : ""));
+  };
+  buttons.set(cue.id, b);
+  return b;
+}
+
+const clock = seconds => {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+// La liste n'est reconstruite que si les repères changent (sinon les clics se perdent)
+function build(songs, tempo) {
+  buttons = new Map();
+  $("list").replaceChildren(...songs.map((song, i) => {
+    const li = document.createElement("li");
+    const main = makeButton(song, `${i + 1}. ${song.name}`);
+    main.className = "song";
+    const length = document.createElement("span");
+    length.textContent = clock((song.end - song.start) * 60 / tempo);
+    main.append(length);
+    li.append(main);
+    if (song.sections.length) {
+      const row = document.createElement("div");
+      row.className = "sections";
+      row.append(...song.sections.map(s => makeButton(s, s.name)));
+      li.append(row);
+    }
+    return li;
+  }));
+  if (!songs.length) {
+    const p = document.createElement("li");
+    p.className = "empty";
+    p.textContent = "Aucun repère. Dans Live, vue Arrangement, crée des locators : un par morceau, « > Refrain » pour une section, « STOP » pour arrêter.";
+    $("list").append(p);
+  }
+}
+
+function showStatus(ok, text) {
+  $("status").textContent = text;
+  $("status").className = ok ? "ok" : "ko";
+}
+
+function render(d) {
+  showStatus(d.connected, d.connected ? "Ableton connecté" : "Ableton ne répond pas");
+  $("tempo").textContent = `${d.tempo} BPM`;
+  $("toggle").textContent = d.playing ? "⏸ Pause" : "▶ Lecture";
+
+  const next = JSON.stringify(d.songs);
+  if (next !== signature) { signature = next; build(d.songs, d.tempo); }
+
+  const last = list => list.filter(c => c.start <= d.time + 0.05).pop();
+  const index = Math.max(0, d.songs.findIndex(c => c.start <= d.time + 0.05 && d.time + 0.05 < c.end));
+  const song = d.songs[index];
+  const section = song && last(song.sections);
+  const following = d.songs[index + 1];
+  $("upnext").textContent = !song ? "" : following
+    ? `${song.stop ? "Stop, puis" : "À suivre"} : ${following.name}` : "Dernier morceau";
+  if ($("lyrics").textContent !== (song?.lyrics || "")) $("lyrics").textContent = song?.lyrics || "";
+  $("loop").classList.toggle("on", d.loop !== null);
+  $("loop").textContent = d.loop !== null ? "Sortir de la boucle" : "🔁 Boucler";
+  $("loop").onclick = () => command(d.loop !== null ? "loop" : "loop?id=" + (section || song)?.id);
+
+  buttons.forEach((b, id) => {
+    b.classList.toggle("current", id === song?.id || id === section?.id);
+    b.classList.toggle("queued", id === d.queued || (id === optimistic?.id && Date.now() < optimistic.until));
+  });
+
+  $("title").textContent = song ? song.name : "MarkOSC";
+  const mark = song && song.sections.find(c => c.start > d.time + 0.05);
+  const bars = song ? Math.max(0, Math.ceil(((mark ? mark.start : song.end) - d.time) / d.bar)) : 0;
+  $("section").textContent = !song ? "" : `${section ? section.name + " · " : ""}${mark ? mark.name : "Fin"} dans ${bars} mes.`;
+  const length = list => list.reduce((t, c) => t + c.end - c.start, 0) * 60 / d.tempo;
+  const left = song ? length(d.songs.slice(index + 1)) + Math.max(0, song.end - d.time) * 60 / d.tempo : 0;
+  const end = new Date(Date.now() + left * 1000).toLocaleTimeString("fr", {hour: "2-digit", minute: "2-digit"});
+  $("total").textContent = `Setlist ${clock(length(d.songs))} · fin prévue vers ${end}`;
+  if (!song) { $("remaining").textContent = ""; $("fill").style.width = "0"; return; }
+  const done = Math.min(1, Math.max(0, (d.time - song.start) / (song.end - song.start || 1)));
+  $("fill").style.width = `${done * 100}%`;
+  $("remaining").textContent = "−" + clock((song.end - Math.max(d.time, song.start)) * 60 / d.tempo);
+}
+
+const base = render;
+render = d => { base(d); countdown(d); };
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/state", {cache: "no-store", signal: AbortSignal.timeout(2000)});
+    if (!res.ok) throw new Error(res.status);
+    render(await res.json());
+  } catch (err) {
+    console.error(err);
+    showStatus(false, "Serveur injoignable");
+  }
+  setTimeout(refresh, 150);   // jamais deux requêtes en parallèle
+}
+refresh();
+</script>
+</body>
+</html>

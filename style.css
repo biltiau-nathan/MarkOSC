@@ -1,0 +1,31 @@
+/* Régie : graphite, touches carrées, orange = action, vert = en lecture */
+:root{color-scheme:dark;--bg:#17181a;--panel:#222427;--line:#3a3d42;--text:#f2f0eb;--muted:#9d9a93;--play:#5fe08a;--wait:#ff8a1f}
+body{background:var(--bg)!important;color:var(--text);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif}
+nav{display:flex;gap:0;padding:0;background:none;border:0;border-bottom:2px solid var(--line);border-radius:0}
+nav>*{flex:1;padding:12px 2px!important;border:0!important;border-radius:0!important;text-align:center;text-decoration:none;text-transform:uppercase;font-size:.75rem;font-weight:700;color:var(--muted)!important;background:none!important}
+nav>b{color:var(--wait)!important;box-shadow:0 3px 0 var(--wait)}
+header{background:var(--bg)!important;border-bottom:2px solid var(--line)}
+h1{text-transform:uppercase;font-weight:800;letter-spacing:.01em}
+#remaining{font:700 2.4rem ui-monospace,monospace;color:var(--wait)!important}
+button,select,input:not([type=range]):not([type=checkbox]),textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-bottom-width:3px;border-radius:4px;padding:9px 12px}
+button:active{transform:translateY(2px);border-bottom-width:1px}
+.song,.track,section{background:var(--panel)!important;border:1px solid var(--line);border-radius:4px!important}
+.song{border-left:8px solid var(--line)!important;text-transform:uppercase}
+.song.current{border-color:var(--play)!important;background:#1f3327!important}
+.song.queued,.sections .queued{border-color:var(--wait)!important;background:#3b2a17!important}
+.sections .current{border-color:var(--play);color:var(--play)}
+.bar,.bar i{border-radius:0!important;height:14px}
+#toggle{background:var(--wait)!important;border-color:#b35c0c!important;color:#1d0e00!important;text-transform:uppercase}
+footer{background:#101113!important;border-top:2px solid var(--line)}
+input[type=range]{accent-color:var(--wait)}
+body.mix{margin:0;padding:12px}
+#desk{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+.strip{flex:0 0 82px;display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--muted);padding:8px 4px}
+.strip.return{border-top-color:#4fb3ff}.strip.master{border-top-color:var(--wait)}
+.strip b{width:100%;font-size:.75rem;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.strip output{font:.85rem ui-monospace,monospace;color:var(--muted)}
+.strip input{writing-mode:vertical-lr;direction:rtl;width:44px;height:42vh;touch-action:none}
+.strip i{height:6px;width:0;align-self:flex-start;background:var(--play)}
+.strip button{width:100%;padding:6px}
+.strip button.mute.on{background:var(--wait);color:#1d0e00}
+.strip button.solo.on{background:#4fb3ff;color:#04121f}

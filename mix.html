@@ -1,0 +1,74 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MarkOSC · Mix</title><link rel="stylesheet" href="/style.css"></head><body class="mix">
+<nav><a href="/">Setlist</a><b>Mix</b><a href="/moi">Mon mix</a><a href="/chant">Chant</a><a href="/edit">Préparer</a></nav>
+<p><button id="lock"></button> <select id="memory" aria-label="Mémoire"></select> <button id="recall">Rappeler</button> <input id="name" placeholder="Nom de la mémoire" size="14"> <button id="save">Mémoriser</button></p>
+<p id="status">Connexion…</p><div id="desk"></div>
+<script>
+const $ = id => document.getElementById(id);
+let locked = false, signature = "", strips = {};
+const held = {};
+try { locked = localStorage.getItem("locked") === "1"; } catch {}
+const showLock = () => $("lock").textContent = locked ? "🔒 Verrouillé" : "🔓 Verrouiller";
+$("lock").onclick = () => { locked = !locked; showLock(); try { localStorage.setItem("locked", locked ? "1" : "0"); } catch {} };
+const get = async url => (await fetch(url, {signal: AbortSignal.timeout(2000)})).json();
+const post = (url, data) => fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data || {})});
+const db = v => v <= 0 ? "−∞" : v < 0.4 ? "<−18" : (40 * v - 34).toFixed(1);
+
+async function memories() {
+  $("memory").replaceChildren(...(await get("/api/memories")).map(n => new Option(n)));
+}
+$("save").onclick = async () => {
+  if (!$("name").value.trim()) return $("name").focus();
+  await post("/api/memories", {action: "save", name: $("name").value});
+  await memories();
+};
+$("recall").onclick = () => { if (!locked && $("memory").value) post("/api/memories", {name: $("memory").value}); };
+
+function strip(c) {
+  const box = document.createElement("div");
+  box.className = "strip " + c.kind;
+  box.innerHTML = '<b></b><output></output><input type="range" min="0" max="1" step="0.005"><i></i>';
+  const [name, out, slider, meter] = box.children;
+  name.textContent = c.name;
+  slider.setAttribute("aria-label", c.name);
+  slider.oninput = () => {
+    if (locked) return;
+    held[c.key] = Date.now() + 700;
+    const value = Number(slider.value);
+    out.textContent = db(value);
+    if (c.kind === "track") post(`/api/mix/${c.id}/volume`, {value});
+    else post("/api/buses", {target: c.id, value});
+  };
+  const buttons = {};
+  if (c.kind === "track") for (const prop of ["mute", "solo"]) {
+    const b = buttons[prop] = document.createElement("button");
+    b.className = prop;
+    b.textContent = prop[0].toUpperCase();
+    b.onclick = () => { if (!locked) post(`/api/mix/${c.id}/${prop}`, {value: b.classList.contains("on") ? 0 : 1}); };
+    box.append(b);
+  }
+  strips[c.key] = {out, slider, meter, buttons};
+  return box;
+}
+
+async function refresh() {
+  try {
+    const [mix, buses] = await Promise.all([get("/api/mix"), get("/api/buses")]);
+    const channels = [
+      ...mix.tracks.map(t => ({...t, kind: "track", key: "t" + t.id})),
+      ...buses.returns.map(([name, volume], i) => ({name, volume, kind: "return", id: i, key: "r" + i})),
+      ...(buses.master === null ? [] : [{name: "Master", volume: buses.master, kind: "master", id: "m", key: "m"}])];
+    const next = JSON.stringify(channels.map(c => [c.key, c.name]));
+    if (next !== signature) { signature = next; strips = {}; $("desk").replaceChildren(...channels.map(strip)); }
+    for (const c of channels) {
+      const s = strips[c.key];
+      s.slider.disabled = locked || c.volume === null;
+      s.meter.style.width = `${Math.min(1, c.level || 0) * 100}%`;
+      if (c.volume !== null && Date.now() > (held[c.key] || 0)) { s.slider.value = c.volume; s.out.textContent = db(c.volume); }
+      for (const [prop, b] of Object.entries(s.buttons)) b.classList.toggle("on", c[prop] >= 0.5);
+    }
+    $("status").textContent = !mix.connected ? "Ableton ne répond pas" : !buses.ok ? "Master et Returns : active MarkOSCExtra dans Live" : "";
+  } catch { $("status").textContent = "Serveur injoignable"; }
+  setTimeout(refresh, 200);
+}
+showLock(); memories(); refresh();
+</script></body></html>
