@@ -8,7 +8,7 @@ Contrôleur web pour **Ableton Live** inspiré d'AbleSet, piloté via **OSC** (*
 
 | Setlist & Navigation | Mix & Mémoires |
 | :---: | :---: |
-| ![Vue Setlist](screenshots/) | ![Vue Mix](screenshots/mix.png) |
+| ![Vue Setlist](screenshots/setlist.png) | ![Vue Mix](screenshots/mix.png) |
 
 | Mon mix (Retours / In-Ears) | Chant (Paroles & Défilement) |
 | :---: | :---: |
