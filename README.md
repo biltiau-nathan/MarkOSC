@@ -18,7 +18,6 @@ Contrôleur web pour **Ableton Live** inspiré d'AbleSet, piloté via **OSC** (*
 | :---: | :---: |
 | ![Vue Préparer](screenshots/preparer.png) | ![Lanceur GUI](screenshots/gui.png) |
 
-*(Crée un dossier `screenshots/` dans ton dépôt et place-y tes images avec ces noms, ou adapte les liens.)*
 
 ---
 
